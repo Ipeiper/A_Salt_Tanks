@@ -69,6 +69,8 @@ int nowSetup(){
     Serial.println("Error initializing ESP-NOW");
     return -1;
   }
+  uint32_t myVersion;
+  esp_now_get_version(&myVersion)
   esp_now_peer_info_t peerInfo={};
   esp_now_register_send_cb(OnDataSent);
   esp_now_register_recv_cb((OnDataRecv));
@@ -86,7 +88,7 @@ int nowSetup(){
     }
     
   }
-  return myID;
+  return myID, myVersion;
 }
 
 //checks to see if there are any new messages.
