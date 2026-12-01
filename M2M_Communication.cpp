@@ -40,6 +40,8 @@ bool deviceOnline[numDevices];
 unsigned long lastUpdate[numDevices];
 //the distance to each device
 int deviceDistance[numDevices];
+// The version of the current device
+uint32_t myVersion;
 //runs the setup code for esp now and establishes variables like setup uaually does
 //should hold that a list that will be hardcoded for the MAC address and the device names of each. Maybe make it pull from a file called something like DeviceMacRegistry that is a CSV with the macs and device ids
 //needs to find the devices MAC address, establish which device that means it is, and start communicating to the others
@@ -69,7 +71,6 @@ int nowSetup(){
     Serial.println("Error initializing ESP-NOW");
     return -1;
   }
-  uint32_t myVersion;
   esp_now_get_version(&myVersion)
   esp_now_peer_info_t peerInfo={};
   esp_now_register_send_cb(OnDataSent);
