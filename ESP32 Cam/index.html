@@ -23,6 +23,11 @@
             #drive .power { margin-top: 14px; }
             #drive .power input[type=number] { width: 70px; padding: 4px; font-size: 16px; text-align: center; }
 
+            #salt { margin-top: 16px; padding-top: 10px; border-top: 1px solid #555; }
+            #salt h4 { margin: 0 0 6px; }
+            #salt-toggle { width: 140px; height: 48px; font-size: 18px; font-weight: bold; color: #fff; background: #3a3a3a; border: 0; border-radius: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+            #salt-toggle.on { background: #4caf50; }
+
             /* for wide screens, have teh drive panel float in the corner */ 
             @media (min-width: 800px) and (orientation: landscape) {
                 #drive { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 10px 14px; background: rgba(54, 54, 54, 0.9); border-radius: 8px; z-index: 10; }
@@ -259,6 +264,10 @@
                     <label for = "drive-power">Speed (0-100)</label>
                     <input type="number" id = "drive-power" min ="0" max="100" step="1" value="20">
                     <span>%</span>
+                </div>
+                <div id = "salt">
+                    <h4>Salt Dispersal</h4>
+                    <button id="salt-toggle" type="button">Salt: OFF</button>
                 </div>
             </div> 
         </section>

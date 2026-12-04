@@ -247,9 +247,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const SEND_MS = 100; 
     const KEYS = ['w', 'a', 's', 'd'];
     const keys = {w: false, a: false, s: false, d: false };
+    let saltOn = false;
 
     const statusEl = document.getElementById('ws-status');
     const powerEl = document.getElementById('drive-power');
+    const saltBtn = document.getElementById('salt-toggle');
     let ws = null; 
 
     function setStatus(connected) {
@@ -264,7 +266,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function buildMessage() {
-      return KEYS.map(k => (key[k] ? '1' : '0')).join('') + String(getPower()).padStart(3, '0');
+      return KEYS.map(k => (key[k] ? '1' : '0')).join('') + String(getPower()).padStart(3, '0') + (saltOn ? '1' : '0');
     }
 
     function sendState() {
@@ -280,6 +282,15 @@ document.addEventListener('DOMContentLoaded', function () {
       sendState(); 
     }
 
+    function setSalt(on){
+      saltOn = on; 
+      if (saltBtn) {
+        saltBtn.textContent = on ? 'Salt: ON' : 'Salt: OFF';
+        saltBtn.classList.toggle('on', on);
+      }
+      sendState(); 
+    }
+
     function releaseAll() {
       KEYS.forEach(k => setKey(k, false));
     }
@@ -290,6 +301,7 @@ document.addEventListener('DOMContentLoaded', function () {
       ws.onclose = function () {
         setStatus(false); 
         releaseAll();
+        setSalt(false);
 
         // retry after 2 seconds 
         setTimeout(connect, 2000);
@@ -342,6 +354,12 @@ document.addEventListener('DOMContentLoaded', function () {
       btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     })
 
+    if (saltBtn) {
+      saltBtn.addEventListener('click', function () {
+        if (!saltOn && !(ws && ws.readyState === WebSocket.OPEN)) return;
+        setSalt(!saltOn);
+      })
+    }
     // speed box 
     if (powerEl) {
       powerEl.addEventListener('input', sendState);

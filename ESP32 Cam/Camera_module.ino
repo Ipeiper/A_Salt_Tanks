@@ -58,6 +58,7 @@ bool keyA = false;
 bool keyS = false;
 bool keyD = false;
 int motorpower = 20; 
+bool saltOn = false;
 
 
 // these variables will be used to check if the website timed out, acting as a fail-safe
@@ -71,16 +72,16 @@ unsigned long lastSendMs = 0;
 // the arguements are the true false states of the buttons they are associated with
 // uses a communication format of strings with the first 4 characters devoted to the bool state of the keys WASD
 // then the next 3 charcters are the motor power from 000-100
-void sendButtonStates(bool W, bool A, bool S, bool D, int power){
+void sendButtonStates(bool W, bool A, bool S, bool D, int power, bool salt){
   
   // constrain power from 0 to 100  
   int p = constrain(power, 0, 100);
 
-  // 7 characters + ending marker of \0
-  char out[8];
+  // 8 characters + ending marker of \0
+  char out[9];
 
   // 03d allocating 3 digits for the power value 
-  snprintf(out, sizeof(out), "%d%d%d%d%03d", W ? 1 : 0, A ? 1 : 0, S ? 1 : 0, D ? 1 : 0, p);
+  snprintf(out, sizeof(out), "%d%d%d%d%03d%d", W ? 1 : 0, A ? 1 : 0, S ? 1 : 0, D ? 1 : 0, p, salt ? 1 : 0);
 
   Serial2.println(out);
   lastSendMs = millis();
@@ -88,13 +89,16 @@ void sendButtonStates(bool W, bool A, bool S, bool D, int power){
 
 //handles the websocket messages on the camera side
 void handleWebSocketMessage(uint8_t *data, size_t len) {
-  if (len != 7) return; // ignores invalid length data
+  if (len != 8) return; // ignores invalid length data
 
   // data[x] is a character, not boolean, so 
   bool w = (data[0] == '1');
   bool a = (data[1] == '1');
   bool s = (data[2] == '1');
   bool d = (data[3] == '1');
+
+  if (data[7] != '0' && data[7] != '1') return; 
+  bool salt = (data[7] == '1');
 
   // collect power 
   for (int i = 4; i < 7; i++) {
@@ -109,17 +113,21 @@ void handleWebSocketMessage(uint8_t *data, size_t len) {
   keyW = w; 
   keyA = a; 
   keyS = s; 
-  keyD = d; 
+  keyD = d;
+  
+  // send salt state 
+  saltOn = salt;
 
   motorpower = constrain(power, 0, 100);
   lastMsgMs = millis(); 
 
-  sendButtonStates(keyW,keyA,keyS,keyD,motorpower);
+  sendButtonStates(keyW,keyA,keyS,keyD,motorpower,saltOn);
 }
 
 // stop everything and release all keys 
 void releaseAllKeys() {
   keyW = keyA = keyS = keyD = false; 
+  saltOn = false;
 }
 
 void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length) {
@@ -136,7 +144,7 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length)
     case WStype_DISCONNECTED:
       Serial.printf("WebSocket client %u disconnected\n", num);
       releaseAllKeys(); 
-      sendButtonStates(keyW, keyA, keyS, keyD, motorpower);
+      sendButtonStates(keyW, keyA, keyS, keyD, motorpower, saltOn);
       break; 
       
     default: 
@@ -153,7 +161,7 @@ void setup() {
   Serial2.begin(UART_BAUD,SERIAL_8N1, UART_RX_PIN, UART_TX_PIN);
 
   // make sure it starts stopped 
-  sendButtonStates(false, false, false, false, 0);
+  sendButtonStates(false, false, false, false, 0, false);
 
   camera_config_t config;
   config.ledc_channel = LEDC_CHANNEL_0;
@@ -235,17 +243,17 @@ void loop() {
   // failsafe (if tabs close of wifi drops)
   if (now - lastMsgMs > CLIENT_TIMEOUT_MS) {
     releaseAllKeys(); 
-    sendButtonStates(false, false, false, false, motorpower);
+    sendButtonStates(false, false, false, false, motorpower, false);
   }
 
   // failsafe (if network lost)
   if (WiFi.status() != WL_CONNECTED) {
     releaseAllKeys();
-    sendButtonStates(false, false, false, false, motorpower);
+    sendButtonStates(false, false, false, false, motorpower, false);
   }
 
   // constantly send the states over 
   if (now - lastSendMs >= SEND_INTERVAL_MS) {
-    sendButtonStates(keyW, keyA, keyS, keyD, motorpower);
+    sendButtonStates(keyW, keyA, keyS, keyD, motorpower, saltOn);
   }
 }

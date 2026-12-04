@@ -16,8 +16,6 @@ const long UART_BAUD = 9600;   // must match the cam
 // stop motors if cam isn't communicating
 const unsigned long CAM_TIMEOUT_MS = 500; 
 
-// ALL PINS TBD, GENERAL ASSUMPTION
-
 // Motor 1 - Left
 const int M1_R_EN = 32; 
 const int M1_L_EN = 33; 
@@ -29,6 +27,25 @@ const int M2_R_EN = 21;
 const int M2_L_EN = 22; 
 const int M2_RPWM = 27; 
 const int M2_LPWM = 13; 
+
+// pins need to be determined!!!!
+
+// Dispersal Motor 
+const int ESC_PIN = ; 
+const int ESC_HZ = 05; 
+const int ESC_BITS = 16; 
+const int ESC_STOP_US = 1000;  // stop 
+const int ESC_RUN_US = 1300;   // adjust for faster dispersal speed 
+const unsigned long ESC_ARM_MS = 3000; // how long to wait for setup
+
+// Auger Motor 
+const int AUGER_DIR_PIN = ; 
+const int AUGER_PWM_PIN = ; 
+const int AUGER_BRAKE_PIN = ; 
+const int AUGER_SPEED = 50; // adjust if too slow or fast
+const int AUGER_FORWARD = true; // determine direction
+
+bool saltOn = false; // once on, both motors go
 
 // individual key state, need to be global so we don't have to check 
 // for the states of the keys being pressed in loop, only when camera
@@ -76,6 +93,32 @@ void setMotor(int id, int speed) {
     analogWrite(LPWM, 0);
   }
 }
+
+// writes a throttle pulse width in microseconds (us) to the ESC 
+void setEsc(int us) {
+  uint32_t duty = (uint32_t)us * ((1UL << ESC_BITS) - 1) / (1000000UL / ESC_HZ);
+  ledcWrite(ESC_PIN, duty);
+}
+
+// turns both salt motors on or off together at their constant speeds
+void updateSalt() {
+  if (saltOn) {
+    // auger 
+    digitalWrite(AUGER_BRAKE, LOW);
+    digitalWrite(AUGER_DIR, AUGER_FORWARD ? HIGH : LOW); // be constant w directions
+    analogWrite(AUGER_PWM, AUGER_SPEED);
+
+    // dispersal motor
+    setEsc(ESC_RUN_US);
+  } else {
+    analogWrite(AUGER_PWM, 0);
+    digitalWrite(AUGER_BRAKE, HIGH);
+    setEsc(ESC_STOP_US);
+  }
+
+  Serial.println(saltOn ? : "salt on" : "salt off");
+}
+
 //Function that updates the drive motors with their new values, to be run whenever things change
 void updateDriveMotors() {
   int speed = map(motorPower, 0, 100, 0, 255);
@@ -116,7 +159,14 @@ void updateDriveMotors() {
 }
 
 // sets new state and only touches motors if there's been a change 
-void applyState(bool w, bool a, bool s, bool d, int power) {
+void applyState(bool w, bool a, bool s, bool d, int power, bool salt) {
+  // salt separate from drive motors 
+  // if theres a difference between received state and current state
+  if (salt != saltOn) {
+    saltOn = salt; 
+    updateSalt();
+  }
+  
   if (w == keyW && a == keyA && s == keyS && d == keyD && power == motorPower) return; 
 
   keyW = w; 
@@ -132,7 +182,7 @@ void applyState(bool w, bool a, bool s, bool d, int power) {
 // handle that line from the camera EX: "1000050"
 void handleLine(const char* line) {
   //check for valid length 
-  if (strlen(line) != 7) return; 
+  if (strlen(line) != 8) return; 
 
   for (int i = 0; i < 4; i++) {
     if (line[i] != '0' && line[i] != '1') return; 
@@ -144,6 +194,9 @@ void handleLine(const char* line) {
 
   // avoided any invalid values, now set them to power and wasd
   // ASCII subtraction 
+  
+  // salt character is either 0 or 1
+  if(line[7] != '0' && line[7] != '1') return; 
 
   // get power
   int power = (line[4] - '0') * 100 + (line[5] - '0') * 10 + (line[6] - '0'); 
@@ -152,7 +205,7 @@ void handleLine(const char* line) {
   lastMsgMs = millis(); 
 
   // get and apply wasd + apply power 
-  applyState(line[0] == '1', line[1] == '1', line[2] == '1', line[3] == '1', power);
+  applyState(line[0] == '1', line[1] == '1', line[2] == '1', line[3] == '1', power, line[7] == '1');
 }
 
 // process line received from camera 
@@ -204,6 +257,20 @@ void setup() {
   setMotor(1, 0);
   setMotor(2, 0);
 
+  // salt motors intialization
+
+  // auger 
+  pinMode(AUGER_DIR, OUTPUT);
+  pinMode(AUGER_PWM, OUTPUT);
+  pinMode(AUGER_BRAKE, OUTPUT);
+  analogWrite(AUGER_PWM, 0);
+  digitalWrite(AUGER_BRAKE, HIGH);
+
+  // salt dispersal
+  ledcAttach(ESC_PIN, ESC_HZ, ESC_BITS);
+  setEsc(ESC_STOP_US);
+  delay(ESC_ARM_MS);
+
   // host wifi so cam can join it 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(ssid, password);
@@ -218,7 +285,7 @@ void loop(){
 
   // failsafe 
   if (millis() - lastMsgMs > CAM_TIMEOUT_MS) {
-    applyState(false, false, false, false, motorPower);
+    applyState(false, false, false, false, motorPower, false);
   }
 
   
