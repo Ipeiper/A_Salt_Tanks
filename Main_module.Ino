@@ -32,7 +32,7 @@ const int M2_LPWM = 13;
 
 // Dispersal Motor 
 const int ESC_PIN = 23; 
-const int ESC_HZ = 05; 
+const int ESC_HZ = 50; 
 const int ESC_BITS = 16; 
 const int ESC_STOP_US = 1000;  // stop 
 const int ESC_RUN_US = 1300;   // adjust for faster dispersal speed 
@@ -41,8 +41,8 @@ const unsigned long ESC_ARM_MS = 3000; // how long to wait for setup
 // DC Motor 3 - Auger 
 const int M3_R_EN = 18; 
 const int M3_L_EN = 19; 
-const int M3_RPWM = 16; 
-const int M3_LPWM = 17; 
+const int M3_RPWM = 4; 
+const int M3_LPWM = 14; 
 
 bool saltOn = false; // once on, both motors go
 
@@ -114,7 +114,7 @@ void updateSalt() {
     setEsc(ESC_STOP_US);
   }
 
-  Serial.println(saltOn ? : "salt on" : "salt off");
+  Serial.println(saltOn ? "salt on" : "salt off");
 }
 
 //Function that updates the drive motors with their new values, to be run whenever things change
@@ -260,6 +260,10 @@ void setup() {
   // auger 
   digitalWrite(M3_R_EN, HIGH);
   digitalWrite(M3_L_EN, HIGH);
+  pinMode(M3_R_EN, OUTPUT);
+  pinMode(M3_L_EN, OUTPUT);
+  pinMode(M3_RPWM, OUTPUT);
+  pinMode(M3_LPWM, OUTPUT);
 
   // salt dispersal
   ledcAttach(ESC_PIN, ESC_HZ, ESC_BITS);
