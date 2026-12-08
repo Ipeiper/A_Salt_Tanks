@@ -28,8 +28,6 @@ const int M2_L_EN = 22;
 const int M2_RPWM = 27; 
 const int M2_LPWM = 13; 
 
-// pins need to be determined!!!!
-
 // Dispersal Motor 
 const int ESC_PIN = 23; 
 const int ESC_HZ = 50; 
@@ -56,6 +54,11 @@ bool keyD = false;
 
 //
 int motorPower = 20; 
+
+// timing for dispersal spritzing 
+const unsigned long SPRAY_INTERVAL = 500; 
+bool sprayPhaseOn = 0; 
+unsigned long sprayPhaseStart = 0; 
 
 // keep track of when the last valid message was from when the cam arrived
 unsigned long lastMsgMs = millis(); 
@@ -93,6 +96,7 @@ void setMotor(int id, int speed) {
     analogWrite(RPWM, 0);
     analogWrite(LPWM, 0);
   }
+
 }
 
 // writes a throttle pulse width in microseconds (us) to the ESC 
@@ -107,8 +111,14 @@ void updateSalt() {
     // auger 
     setMotor(3, 50);
 
-    // dispersal motor
-    setEsc(ESC_RUN_US);
+    // spritzing dispersal 
+    unsigned long now = millis(); 
+    if (now - sprayPhaseStart >= SPRAY_INTERVAL){
+      setEsc(sprayPhaseOn ? ESC_RUN_US : ESC_STOP_US)
+      sprayPhaseOn = ~sprayPhaseOn
+      sprayPhaseStart = now
+    }
+
   } else {
     setMotor(3, 0);
     setEsc(ESC_STOP_US);
