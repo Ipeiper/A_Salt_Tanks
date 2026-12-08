@@ -1,4 +1,5 @@
 #include "M2M_Communication.h"
+#include <WiFi.h>
 
 //This is where the actions of the funcitons happpens.
 //This file should be exclusively fuctions, no startup or loop
@@ -82,11 +83,12 @@ static void OnDataRecv(const uint8_t *mac, const uint8_t *incomingData, int len)
 int nowSetup(){
   //Variables that define devices and device ids. device ID is automatically assigned as the index in the array of the MAC
   //enables WIFI
-  Wifi_mode = WiFi.getMode();
-  if (WiFi.getMode()== WIFI_OFF){
+  wifi_mode_t mode;
+  esp_wifi_get_mode(&mode);
+  if (mode == WIFI_MODE_NULL) {
     WiFi.mode(WIFI_STA);
   }
-  else if (mode == WIFI_AP){
+  else if (mode == WIFI_MODE_AP) {
     WiFi.mode(WIFI_AP_STA);
   }
   
@@ -129,7 +131,7 @@ int nowSetup(){
       memcpy(peerInfo.peer_addr, devices[p], 6);
       //add peer
       if (esp_now_add_peer(&peerInfo) != ESP_OK){
-      Serial.print("Failed to add peer: ")
+      Serial.print("Failed to add peer: ");
       Serial.println(p);
   }
     }
@@ -161,12 +163,6 @@ void nowUpdate(
   myData.motor_4=motor_4;
   myData.motor_5=motor_5;
   myData.timestamp=millis();
-
-  //Id validation
-  if(send_IDS[i] < 0 || send_IDS[i] >= numDevices)
-  {
-    continue;
-  }
 
   //loop that sends messages
   for (int i = 0; i<send_count;i++){

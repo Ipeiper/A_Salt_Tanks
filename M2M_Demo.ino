@@ -1,5 +1,6 @@
 #include "M2M_Communication.h"
-#include <Wifi.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
 //This file is a demo main for the M2M connection specifically
 
 
@@ -10,10 +11,10 @@ const char* password = "123456789";
 //enable for whether we are testing as if wifi is already established before the M2M is opened
 bool Wifi_test_enable = true;
 
-char wifiName[32];
+char WifiName[32];
 
-int myId    = -1;
-int otherId = -1;
+int myID    = -1;
+int otherID = -1;
 
 long randNumber;
 
@@ -36,8 +37,7 @@ void setup (){
     long randNumber = random(1000);
     
     if (Wifi_test_enable){
-        snprintf(wifiName, sizeof(wifiName), "%s-%03ld", ssid, randNumber);
-        WifiName=ssid+char(randNumber);
+        snprintf(WifiName, sizeof(WifiName), "%s-%03ld", ssid, randNumber);
         WiFi.mode(WIFI_AP);
         WiFi.softAP(WifiName, password, 1);
         Serial.println("");
@@ -49,16 +49,16 @@ void setup (){
     
     myID=nowSetup();
     //soft locks if this device isnt in the MAC registry
-    if (myId < 0) {
+    if (myID < 0) {
         Serial.println("M2M setup failed. Check the MAC registry. Halting.");
         while (true) delay(1000);
     }
-    otherId = nowGetOtherID(myId);
+    otherID = nowGetOtherID(myID);
 
     Serial.print("device: ");
-    Serial.println(myId);
+    Serial.println(myID);
     Serial.print("sending to device: ");
-    Serial.println(otherId);
+    Serial.println(otherID);
 
     //generates fake motor signals
     motor_1=random(100);
@@ -79,7 +79,7 @@ void loop (){
     motor_4 = (motor_4 + 4) % 101;
     motor_5 = (motor_5 + 5) % 101;
 
-    int sendIds[1] = { otherId };
+    int sendIds[1] = { otherID };
     //in the order of W, A, S, D, Augar, Spreader
     nowUpdate(myID, motor_1, motor_2, motor_3, motor_4, motor_5, sendIds,1);
 
@@ -88,21 +88,21 @@ void loop (){
         lastOnlineCheck=millis();
 
     }
-    if (deviceOnline[otherId]) {
+    if (deviceOnline[otherID]) {
         Serial.print("Other Device id: ");
-        Serial.println(deviceState[OtherId].sender_ID);
+        Serial.println(deviceState[otherID].sender_ID);
         Serial.print("Motor 1: ");
-        Serial.println(deviceState[OtherId].motor_1);
+        Serial.println(deviceState[otherID].motor_1);
         Serial.print("Motor 2: ");
-        Serial.println(deviceState[OtherId].motor_2);
+        Serial.println(deviceState[otherID].motor_2);
         Serial.print("Motor 3: ");
-        Serial.println(deviceState[OtherId].motor_3);
+        Serial.println(deviceState[otherID].motor_3);
         Serial.print("Motor 4: ");
-        Serial.println(deviceState[OtherId].motor_4);
+        Serial.println(deviceState[otherID].motor_4);
         Serial.print("Motor 5: ");
-        Serial.println(deviceState[OtherId].motor_5);
+        Serial.println(deviceState[otherID].motor_5);
         Serial.print("Time Recieved: ");
-        Serial.println(deviceState[OtherId].timestamp);
+        Serial.println(deviceState[otherID].timestamp);
     } else {
         Serial.println("Other device offline / no data yet");
     }
