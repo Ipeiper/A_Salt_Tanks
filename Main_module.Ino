@@ -300,7 +300,7 @@ void setup() {
   Serial.println(WiFi.softAPIP());
 
   //M2M setup
-  M2M_Communication.nowSetup();
+  //M2M_Communication.nowSetup();
 }
   
 void loop(){
@@ -312,10 +312,10 @@ void loop(){
     applyState(false, false, false, false, motorPower, false);
   }
   //in the order of W, A, S, D, Augar, Spreader
-  M2M_Communication.nowUpdate(M2M_Communication.myID,keyW ? motorPower : 0,keyA ? motorPower : 0,keyS ? motorPower : 0,keyD ? motorPower : 0, saltOn , saltOn);
-
+  //M2M_Communication.nowUpdate(M2M_Communication.myID,keyW ? motorPower : 0,keyA ? motorPower : 0,keyS ? motorPower : 0,keyD ? motorPower : 0, saltOn , saltOn);
+  /*
   if (millis()-lastOnlineCheck>= 5000){
     M2M_Communication.checkOnlineStatus();
   }
-
+  */
 }
