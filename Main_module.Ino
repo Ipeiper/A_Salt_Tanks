@@ -67,6 +67,9 @@ unsigned long lastMsgMs = millis();
 char lineBuf[16];
 uint8_t lineLen = 0; 
 
+//Counter on when the state was last checked
+int lastOnlineCheck = 0;
+
 //Function that sets the motor values
 void setMotor(int id, int speed) {
   speed = constrain(speed, -255, 255);
@@ -296,6 +299,8 @@ void setup() {
   Serial.print("WiFi network up. AP IP address: ");
   Serial.println(WiFi.softAPIP());
 
+  //M2M setup
+  M2M_Communication.nowSetup();
 }
   
 void loop(){
@@ -306,6 +311,11 @@ void loop(){
   if (millis() - lastMsgMs > CAM_TIMEOUT_MS) {
     applyState(false, false, false, false, motorPower, false);
   }
+  //in the order of W, A, S, D, Augar, Spreader
+  M2M_Communication.nowUpdate(M2M_Communication.myID,keyW ? motorPower : 0,keyA ? motorPower : 0,keyS ? motorPower : 0,keyD ? motorPower : 0, saltOn , saltOn);
 
-  
+  if (millis()-lastOnlineCheck>= 5000){
+    M2M_Communication.checkOnlineStatus();
+  }
+
 }

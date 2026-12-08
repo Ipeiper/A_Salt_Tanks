@@ -21,6 +21,7 @@
     int motor_2;
     int motor_3;
     int motor_4;
+    int motor_45;
     uint32_t timestamp;
   } struct_message;
   struct_message myData;
@@ -104,6 +105,7 @@ void nowUpdate(
   int motor_2,
   int motor_3,
   int motor_4,
+  int motor_5,
   int send_IDS[],
   int send_count){
   myData.sender_ID=myID;
@@ -111,6 +113,7 @@ void nowUpdate(
   myData.motor_2=motor_2;
   myData.motor_3=motor_3;
   myData.motor_4=motor_4;
+  myData.motor_5=motor_5;
   myData.timestamp=millis();
 
   //loop that sends messages

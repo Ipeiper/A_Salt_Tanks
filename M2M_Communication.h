@@ -32,6 +32,7 @@ void nowUpdate(
     int motor_2,
     int motor_3,
     int motor_4,
+    int motor_5,
     int send_IDS[],
     int send_count
 );
