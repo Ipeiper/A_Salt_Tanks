@@ -14,6 +14,8 @@ long randNumber;
 
 uint32_t lastOnlineCheck=0;
 
+int OtherId; 
+
 void setup (){
     Serial.begin(115200);
     //generates random seed for Wifi Name
@@ -61,11 +63,26 @@ void loop (){
         M2M_Communication.checkOnlineStatus();
         lastOnlineCheck=millis();
         for (i,i<=20,i++){
-            
+            OtherId = i;
+            M2M_Communication.deviceOnline[i] ? break() : ;
         }
+
     }
 
-    //Serial.print("")
+    Serial.print("Other Device id: ");
+    Serial.println(M2M_Communication[OtherId][0]);
+    Serial.print("Motor 1: ");
+    Serial.println(M2M_Communication[OtherId][1]);
+    Serial.print("Motor 2: ");
+    Serial.println(M2M_Communication[OtherId][2]);
+    Serial.print("Motor 3: ");
+    Serial.println(M2M_Communication[OtherId][3]);
+    Serial.print("Motor 4: ");
+    Serial.println(M2M_Communication[OtherId][4]);
+    Serial.print("Motor 5: ");
+    Serial.println(M2M_Communication[OtherId][5]);
+    Serial.print("Time Recieved: ");
+    Serial.println(M2M_Communication[OtherId][6]);
 
     //waits for one second
     wait(1000);
