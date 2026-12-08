@@ -21,7 +21,7 @@
     int motor_2;
     int motor_3;
     int motor_4;
-    int motor_45;
+    int motor_5;
     uint32_t timestamp;
   } struct_message;
   struct_message myData;
