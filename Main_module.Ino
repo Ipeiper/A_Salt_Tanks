@@ -110,21 +110,29 @@ void updateSalt() {
   if (saltOn) {
     // auger 
     setMotor(3, 50);
-
-    // spritzing dispersal 
-    unsigned long now = millis(); 
-    if (now - sprayPhaseStart >= SPRAY_INTERVAL){
-      setEsc(sprayPhaseOn ? ESC_RUN_US : ESC_STOP_US)
-      sprayPhaseOn = ~sprayPhaseOn
-      sprayPhaseStart = now
-    }
+    sprayPhaseOn = true; 
+    sprayPhaseStart = millis(); 
+    setEsc(ESC_RUN_US);
 
   } else {
     setMotor(3, 0);
+    sprayPhaseOn = false; 
     setEsc(ESC_STOP_US);
   }
 
   Serial.println(saltOn ? "salt on" : "salt off");
+}
+
+void updateSpray(){
+  // spritzing dispersal 
+
+  if (!saltOn) return; 
+  unsigned long now = millis(); 
+  if (now - sprayPhaseStart >= SPRAY_INTERVAL){
+    sprayPhaseOn = !sprayPhaseOn;
+    sprayPhaseStart = now;  
+    setEsc(sprayPhaseOn ? ESC_RUN_US : ESC_STOP_US);
+  }
 }
 
 //Function that updates the drive motors with their new values, to be run whenever things change
@@ -268,12 +276,13 @@ void setup() {
   // salt motors intialization
 
   // auger 
-  digitalWrite(M3_R_EN, HIGH);
-  digitalWrite(M3_L_EN, HIGH);
   pinMode(M3_R_EN, OUTPUT);
   pinMode(M3_L_EN, OUTPUT);
   pinMode(M3_RPWM, OUTPUT);
   pinMode(M3_LPWM, OUTPUT);
+  digitalWrite(M3_R_EN, HIGH);
+  digitalWrite(M3_L_EN, HIGH);
+  setMotor(3, 0);
 
   // salt dispersal
   ledcAttach(ESC_PIN, ESC_HZ, ESC_BITS);
@@ -291,7 +300,8 @@ void setup() {
   
 void loop(){
   readCam(); 
-
+  updateSpray(); 
+  
   // failsafe 
   if (millis() - lastMsgMs > CAM_TIMEOUT_MS) {
     applyState(false, false, false, false, motorPower, false);
