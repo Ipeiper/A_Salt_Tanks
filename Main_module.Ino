@@ -16,13 +16,13 @@ const long UART_BAUD = 9600;   // must match the cam
 // stop motors if cam isn't communicating
 const unsigned long CAM_TIMEOUT_MS = 500; 
 
-// Motor 1 - Left
+// DC Motor 1 - Left
 const int M1_R_EN = 32; 
 const int M1_L_EN = 33; 
 const int M1_RPWM = 25; 
 const int M1_LPWM = 26; 
  
-//Motor 2 - Right
+// DC Motor 2 - Right
 const int M2_R_EN = 21; 
 const int M2_L_EN = 22; 
 const int M2_RPWM = 27; 
@@ -31,19 +31,18 @@ const int M2_LPWM = 13;
 // pins need to be determined!!!!
 
 // Dispersal Motor 
-const int ESC_PIN = ; 
+const int ESC_PIN = 23; 
 const int ESC_HZ = 05; 
 const int ESC_BITS = 16; 
 const int ESC_STOP_US = 1000;  // stop 
 const int ESC_RUN_US = 1300;   // adjust for faster dispersal speed 
 const unsigned long ESC_ARM_MS = 3000; // how long to wait for setup
 
-// Auger Motor 
-const int AUGER_DIR_PIN = ; 
-const int AUGER_PWM_PIN = ; 
-const int AUGER_BRAKE_PIN = ; 
-const int AUGER_SPEED = 50; // adjust if too slow or fast
-const int AUGER_FORWARD = true; // determine direction
+// DC Motor 3 - Auger 
+const int M3_R_EN = 18; 
+const int M3_L_EN = 19; 
+const int M3_RPWM = 16; 
+const int M3_LPWM = 17; 
 
 bool saltOn = false; // once on, both motors go
 
@@ -77,10 +76,12 @@ void setMotor(int id, int speed) {
   } else if (id == 2) {
     RPWM = M2_RPWM; 
     LPWM = M2_LPWM; 
+  } else if (id == 3) {
+    RPWM = M3_RPWM; 
+    LPWM = M3_LPWM; 
   } else {
-    return; 
+    return;
   }
-
 
   if (speed > 0) {
     analogWrite(LPWM, 0);
@@ -104,15 +105,12 @@ void setEsc(int us) {
 void updateSalt() {
   if (saltOn) {
     // auger 
-    digitalWrite(AUGER_BRAKE, LOW);
-    digitalWrite(AUGER_DIR, AUGER_FORWARD ? HIGH : LOW); // be constant w directions
-    analogWrite(AUGER_PWM, AUGER_SPEED);
+    setMotor(3, 50);
 
     // dispersal motor
     setEsc(ESC_RUN_US);
   } else {
-    analogWrite(AUGER_PWM, 0);
-    digitalWrite(AUGER_BRAKE, HIGH);
+    setMotor(3, 0);
     setEsc(ESC_STOP_US);
   }
 
@@ -260,11 +258,8 @@ void setup() {
   // salt motors intialization
 
   // auger 
-  pinMode(AUGER_DIR, OUTPUT);
-  pinMode(AUGER_PWM, OUTPUT);
-  pinMode(AUGER_BRAKE, OUTPUT);
-  analogWrite(AUGER_PWM, 0);
-  digitalWrite(AUGER_BRAKE, HIGH);
+  digitalWrite(M3_R_EN, HIGH);
+  digitalWrite(M3_L_EN, HIGH);
 
   // salt dispersal
   ledcAttach(ESC_PIN, ESC_HZ, ESC_BITS);
