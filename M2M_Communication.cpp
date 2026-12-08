@@ -1,9 +1,5 @@
 #include "M2M_Communication.h"
 
-#include <WiFi.h>
-#include <esp_now.h>
-#include <esp_wifi.h>
-
 //This is where the actions of the funcitons happpens.
 //This file should be exclusively fuctions, no startup or loop
 //All funcitons here should be called by their name in the .h file of the same name
@@ -29,23 +25,56 @@
 
 // defines the devices and their IDs
 static uint8_t devices[][6] = {
-    {0x70,0x4B,0xCA,0x25,0xC1,0x5C},
-    {0x70,0x4B,0xCA,0x25,0xEB,0x24},
     {0x58,0x2A,0xBD,0x7D,0xDB,0x9C},
     {0x58,0x2A,0xBD,0x74,0x52,0x08}
 };
 static int numDevices= sizeof(devices)/sizeof(devices[0]);
 
 //array storing the most recent message from each possible device
-struct_message deviceState[20];
+struct_message deviceState[M2M_MAX_DEVICES];
 //bool describing whether a given device is online
-bool deviceOnline[20]{};
+bool deviceOnline[M2M_MAX_DEVICES] = {};
 //when that device was last updated
-unsigned long lastUpdate[20];
+unsigned long lastUpdate[M2M_MAX_DEVICES]   = {};
 //the distance to each device
-int deviceDistance[20];
-// The version of the current device
-uint32_t myVersion;
+int deviceDistance[M2M_MAX_DEVICES];
+
+static int selfID = -1;
+static struct_message myData;
+
+//checks if the signatures have changed
+#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 0)
+static void OnDataSent(const wifi_tx_info_t *info, esp_now_send_status_t status)
+#else
+static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
+#endif
+{
+    Serial.print("Last packet send status: ");
+    Serial.println(status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
+}
+
+#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
+static void OnDataRecv(const esp_now_recv_info_t *info, const uint8_t *incomingData, int len)
+#else
+static void OnDataRecv(const uint8_t *mac, const uint8_t *incomingData, int len)
+#endif
+{
+    // Reject anything that isn't exactly our struct
+    if (len != sizeof(struct_message)) return;
+
+    struct_message msg;
+    memcpy(&msg, incomingData, sizeof(msg));
+
+    if (msg.sender_ID >= numDevices) return;
+
+    deviceState[msg.sender_ID]  = msg;
+    deviceOnline[msg.sender_ID] = true;
+    lastUpdate[msg.sender_ID]   = millis();
+}
+
+
+
+
 //runs the setup code for esp now and establishes variables like setup uaually does
 //should hold that a list that will be hardcoded for the MAC address and the device names of each. Maybe make it pull from a file called something like DeviceMacRegistry that is a CSV with the macs and device ids
 //needs to find the devices MAC address, establish which device that means it is, and start communicating to the others
@@ -53,9 +82,14 @@ uint32_t myVersion;
 int nowSetup(){
   //Variables that define devices and device ids. device ID is automatically assigned as the index in the array of the MAC
   //enables WIFI
+  Wifi_mode = WiFi.getMode();
   if (WiFi.getMode()== WIFI_OFF){
     WiFi.mode(WIFI_STA);
   }
+  else if (mode == WIFI_AP){
+    WiFi.mode(WIFI_AP_STA);
+  }
+  
   // finds mac address
   uint8_t myMAC[6];
   if (!readMacAddress(myMAC))
@@ -65,30 +99,38 @@ int nowSetup(){
   }
   int myID=MACtoID(myMAC,devices,numDevices);
   if (myID == -1){
-    Serial.println("Failed to Find Own Device ID");
+    Serial.print("This MAC is not in the registry: ");
+    Serial.println(WiFi.macAddress());
     return -1;
   }
   //sets self to online
+  selfID= myID;
   deviceOnline[myID] = true;
   lastUpdate[myID] = millis();
+
   if (esp_now_init() != ESP_OK) {
     Serial.println("Error initializing ESP-NOW");
     return -1;
   }
-  esp_now_get_version(&myVersion);
-  esp_now_peer_info_t peerInfo={};
+
+  //esp_now_get_version(&myVersion);
+  //esp_now_peer_info_t peerInfo={};
   esp_now_register_send_cb(OnDataSent);
-  esp_now_register_recv_cb((OnDataRecv));
+  esp_now_register_recv_cb(OnDataRecv);
+
+  esp_now_peer_info_t peerInfo = {};
+  peerInfo.channel = 0;              // 0 = current channel
+  peerInfo.ifidx   = WIFI_IF_STA;    // always use the station interface
+  peerInfo.encrypt = false;
   
   for (int p = 0; p<numDevices;p++){
     if(p!=myID){
       //register peer
       memcpy(peerInfo.peer_addr, devices[p], 6);
-      peerInfo.channel = 0; 
-      peerInfo.encrypt = false;
       //add peer
       if (esp_now_add_peer(&peerInfo) != ESP_OK){
-      Serial.println("Failed to add peer");
+      Serial.print("Failed to add peer: ")
+      Serial.println(p);
   }
     }
     
@@ -109,16 +151,16 @@ void nowUpdate(
   int motor_3,
   int motor_4,
   int motor_5,
-  uint32_t timestamp,
   int send_IDS[],
   int send_count){
+
   myData.sender_ID=myID;
   myData.motor_1=motor_1;
   myData.motor_2=motor_2;
   myData.motor_3=motor_3;
   myData.motor_4=motor_4;
   myData.motor_5=motor_5;
-  myData.timestamp=timestamp;
+  myData.timestamp=millis();
 
   //Id validation
   if(send_IDS[i] < 0 || send_IDS[i] >= numDevices)
@@ -128,92 +170,59 @@ void nowUpdate(
 
   //loop that sends messages
   for (int i = 0; i<send_count;i++){
+    int id = send_IDS[i];
+
+    if(id < 0 || id >= numDevices || id == myID){
+      continue;
+    }
+
     //send message
-    esp_err_t result = esp_now_send(devices[send_IDS[i]], (uint8_t *) &myData, sizeof(myData));
+    esp_err_t result = esp_now_send(devices[id], (uint8_t *) &myData, sizeof(myData));
     if (result == ESP_OK) {
-    Serial.print("Sent with success to:");
-    Serial.println(send_IDS[i]);
-  }
-  else {
-    Serial.print("Error sending the data");
-    Serial.print(send_IDS[i]);
+      Serial.print("Sent with success to:");
+      Serial.println(id);
+    }
+    else {
+      Serial.print("Error sending the data");
+      Serial.print(id);
   }
 
   }
 }
 
 void checkOnlineStatus(){
-    for(int id=0; id<numDevices; id++)
-    {
-        if(millis() - lastUpdate[id] > 5000)
-        {
-            deviceOnline[id] = false;
-        }
+    for(int id=0; id<numDevices; id++){
+
+      if (id == selfID){ //we are always online
+        continue;
+      }
+      if(millis() - lastUpdate[id] > 5000) {
+          deviceOnline[id] = false;
+      }
     }
 }
 //(Optional) have a function that runs evey once in a whilethat finds all the nearby devices and only sends out pings to them rather than the whole fleet
 
+int nowDeviceCount() { return numDevices; }
+
+int nowGetOtherID(int myID) {
+    for (int i = 0; i < numDevices; i++) {
+        if (i != myID) return i;
+    }
+    return -1;
+}
 
 //Helper functions
 
 bool readMacAddress(uint8_t mac[6])
 {
-    esp_err_t ret = esp_wifi_get_mac(WIFI_IF_STA, mac);
-
-    if (ret == ESP_OK)
-    {
-        return true;
-    }
-
-    return false;
+    return esp_wifi_get_mac(WIFI_IF_STA, mac) == ESP_OK;
 }
 //takes the mac address and converts it into a device ID. may return -1 if the MAC is unregistered
-int MACtoID(const uint8_t MAC[6], const uint8_t devices[][6], int numDevices){
-  int ID;
-  int IDfound =0;
-  for (int i = 0; i< numDevices;i++){
-        if (memcmp(devices[i], MAC, 6) == 0){
-            ID = i;
-            IDfound=1;
-            break;
-        }
+int MACtoID(const uint8_t MAC[6], const uint8_t devs[][6], int count) {
+    for (int i = 0; i < count; i++) {
+        if (memcmp(devs[i], MAC, 6) == 0) return i;
     }
-    if (IDfound != 1){
-      ID = -1;
-    }
-
-    return ID;
-}
-//Callback function
-void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
-  Serial.print("\r\nLast Packet Send Status:\t");
-  Serial.println(status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
-}
-void OnDataRecv(
-    const uint8_t * mac,
-    const uint8_t *incomingData,
-    int len)
-{
-  struct_message msg;
-  //checks to make sure that the length of the message is correct to prevent corruption
-  if(len != sizeof(struct_message))
-{
-    return;
-}
-
-  memcpy(
-        &msg,
-        incomingData,
-        sizeof(msg)
-    );
-    if(msg.sender_ID >= numDevices)
-        return;
-  //sets the devices state to the contents of the message
-  deviceState[msg.sender_ID] = msg;  
-  //sets the device to online
-  deviceOnline[msg.sender_ID] = true;
-  //sets the latest update to the current time stamp
-  lastUpdate[msg.sender_ID] = millis();
-    
+    return -1;
 }
 
