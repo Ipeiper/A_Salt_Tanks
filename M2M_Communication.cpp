@@ -1,4 +1,4 @@
-#include "ESPNowComms.h"
+#include "M2M_Communication.h"
 
 #include <WiFi.h>
 #include <esp_now.h>
@@ -15,7 +15,7 @@
 */
 
 //defines type of struct for messages
-  typedef struct struct_message{
+/*  typedef struct struct_message{
     uint8_t sender_ID;
     int motor_1;
     int motor_2;
@@ -25,6 +25,7 @@
     uint32_t timestamp;
   } struct_message;
   struct_message myData;
+  */
 
 // defines the devices and their IDs
 static uint8_t devices[][6] = {
@@ -36,13 +37,13 @@ static uint8_t devices[][6] = {
 static int numDevices= sizeof(devices)/sizeof(devices[0]);
 
 //array storing the most recent message from each possible device
-struct_message deviceState[numDevices];
+struct_message deviceState[20];
 //bool describing whether a given device is online
-bool deviceOnline[numDevices];
+bool deviceOnline[20]{};
 //when that device was last updated
-unsigned long lastUpdate[numDevices];
+unsigned long lastUpdate[20];
 //the distance to each device
-int deviceDistance[numDevices];
+int deviceDistance[20];
 // The version of the current device
 uint32_t myVersion;
 //runs the setup code for esp now and establishes variables like setup uaually does
@@ -74,7 +75,7 @@ int nowSetup(){
     Serial.println("Error initializing ESP-NOW");
     return -1;
   }
-  esp_now_get_version(&myVersion)
+  esp_now_get_version(&myVersion);
   esp_now_peer_info_t peerInfo={};
   esp_now_register_send_cb(OnDataSent);
   esp_now_register_recv_cb((OnDataRecv));
@@ -92,7 +93,7 @@ int nowSetup(){
     }
     
   }
-  return myID, myVersion;
+  return myID;
 }
 
 //checks to see if there are any new messages.
@@ -108,6 +109,7 @@ void nowUpdate(
   int motor_3,
   int motor_4,
   int motor_5,
+  uint32_t timestamp,
   int send_IDS[],
   int send_count){
   myData.sender_ID=myID;
@@ -116,7 +118,13 @@ void nowUpdate(
   myData.motor_3=motor_3;
   myData.motor_4=motor_4;
   myData.motor_5=motor_5;
-  myData.timestamp=millis();
+  myData.timestamp=timestamp;
+
+  //Id validation
+  if(send_IDS[i] < 0 || send_IDS[i] >= numDevices)
+  {
+    continue;
+  }
 
   //loop that sends messages
   for (int i = 0; i<send_count;i++){
@@ -198,7 +206,7 @@ void OnDataRecv(
         incomingData,
         sizeof(msg)
     );
-    if(msg.sender_ID >= 20)
+    if(msg.sender_ID >= numDevices)
         return;
   //sets the devices state to the contents of the message
   deviceState[msg.sender_ID] = msg;  
