@@ -266,7 +266,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function buildMessage() {
-      return KEYS.map(k => (key[k] ? '1' : '0')).join('') + String(getPower()).padStart(3, '0') + (saltOn ? '1' : '0');
+      return KEYS.map(k => (keys[k] ? '1' : '0')).join('') + String(getPower()).padStart(3, '0') + (saltOn ? '1' : '0');
     }
 
     function sendState() {
@@ -360,6 +360,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setSalt(!saltOn);
       })
     }
+    
     // speed box 
     if (powerEl) {
       powerEl.addEventListener('input', sendState);
