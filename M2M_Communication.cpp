@@ -38,7 +38,9 @@ bool deviceOnline[M2M_MAX_DEVICES] = {};
 //when that device was last updated
 unsigned long lastUpdate[M2M_MAX_DEVICES]   = {};
 //the distance to each device
-int deviceDistance[M2M_MAX_DEVICES];
+//int deviceDistance[M2M_MAX_DEVICES];
+//The Signal Strenth of the last message from each device, default value of -127
+int deviceRSSI[M2M_MAX_DEVICES] = {};
 
 static int selfID = -1;
 static struct_message myData;
@@ -67,6 +69,14 @@ static void OnDataRecv(const uint8_t *mac, const uint8_t *incomingData, int len)
     memcpy(&msg, incomingData, sizeof(msg));
 
     if (msg.sender_ID >= numDevices) return;
+
+    //RSSI, signal strength, detection. but only includes it if the version will support it
+    #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3,0,0)
+    if (info && info->rx_ctrl)
+    {
+        deviceRSSI[msg.sender_ID] = info->rx_ctrl->rssi;
+    }
+  #endif
 
     deviceState[msg.sender_ID]  = msg;
     deviceOnline[msg.sender_ID] = true;
@@ -137,6 +147,12 @@ int nowSetup(){
     }
     
   }
+  //Fills the Signal strength file with -127 so that it appears to be incredibly far away
+  for(int i = 0; i < M2M_MAX_DEVICES; i++){
+    deviceRSSI[i] = -127;
+  }
+
+
   return myID;
 }
 
@@ -180,7 +196,7 @@ void nowUpdate(
     }
     else {
       Serial.print("Error sending the data");
-      Serial.print(id);
+      Serial.println(id);
   }
 
   }
@@ -194,6 +210,8 @@ void checkOnlineStatus(){
       }
       if(millis() - lastUpdate[id] > 5000) {
           deviceOnline[id] = false;
+          //when a device goes offline set it back to the default value
+          deviceRSSI[id] = -127;
       }
     }
 }
@@ -206,6 +224,16 @@ int nowGetOtherID(int myID) {
         if (i != myID) return i;
     }
     return -1;
+}
+//Returns the Signal strength of the last message recivecd from the speecificed id
+int nowGetRSSI(int deviceID)
+{
+    if(deviceID < 0 || deviceID >= numDevices)
+    {
+        return -127;
+    }
+
+    return deviceRSSI[deviceID];
 }
 
 //Helper functions
