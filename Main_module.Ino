@@ -2,6 +2,9 @@
 // Currently, this handles controlling the motors and recieving signals using serial from the cam
 
 #include <WiFi.h>
+#include <esp_wifi.h>
+#include <esp_now.h>
+#include "M2M_Communication.h"
 
 // Wifi network hosted by this board
 const char* ssid = "A_SALT_TANK_1";
@@ -15,6 +18,15 @@ const long UART_BAUD = 9600;   // must match the cam
 
 // stop motors if cam isn't communicating
 const unsigned long CAM_TIMEOUT_MS = 500; 
+
+// m2m proximity settings
+const int PROX_ENTER_DBM = -35; // very high rssi signal
+const int PRX_ENTER_DBM = -42; // no longer near by
+const unsigned long PROX_HOLD_MS = 2000;  // tank stop time
+const unsigned long PROX_FRESH_MS = 1000; // ignore RSSI signals older than 1s
+const bool PROX_STOP_SALT = true; // stopping salt as well
+const unsigned long M2M_SEND_MS = 200; // how often RSSI is broadcasted
+const unsigned long ONLINE_CHECK_MS = 5000; 
 
 // DC Motor 1 - Left
 const int M1_R_EN = 32; 
@@ -67,8 +79,20 @@ unsigned long lastMsgMs = millis();
 char lineBuf[16];
 uint8_t lineLen = 0; 
 
-//Counter on when the state was last checked
-int lastOnlineCheck = 0;
+// m2m state
+int myID = -1;
+int m2mPeers[M2M_MAX_DEVICES];
+int m2mPeerCount = 0;
+unsigned long lastOnlineCheck = 0;
+unsigned long lastM2MSend = 0; 
+
+// proximity override
+bool proxStop = false; 
+unsigned long proxUntil = 0; 
+
+bool saltActive() {
+  return saltOn && !(proxStop && PROX_STOP_SALT);
+}
 
 //Function that sets the motor values
 void setMotor(int id, int speed) {
@@ -123,7 +147,6 @@ void updateSalt() {
     setEsc(ESC_STOP_US);
   }
 
-  Serial.println(saltOn ? "salt on" : "salt off");
 }
 
 void updateSpray(){
@@ -140,6 +163,14 @@ void updateSpray(){
 
 //Function that updates the drive motors with their new values, to be run whenever things change
 void updateDriveMotors() {
+
+  // proximity override
+  if (proxStop) {
+    setMotor(1, 0);
+    setMotor(2, 0);
+    return; 
+  }
+
   int speed = map(motorPower, 0, 100, 0, 255);
 
   int leftSpeed = 0; 
@@ -196,6 +227,57 @@ void applyState(bool w, bool a, bool s, bool d, int power, bool salt) {
 
   Serial.printf("W%d A%d S%d D%d power %d\n", keyW, keyA, keyS, keyD, motorPower);
   updateDriveMotors(); 
+}
+
+// proximity override 
+void setProxStop(bool stop) {
+  if (stop == proxStop) return; // if no change, do nothing
+  proxStop = stop; 
+  updateDriveMotors(); // stops motors or resumes 
+  updateSalt(); // stop salt too 
+}
+
+// call proximity check every loop 
+void updateProximity() {
+  if (myID < 0) return; //invalid id
+
+  unsigned long now = millis(); 
+
+  int threshold = proxStop ? PROX_EXIT_DBM : PROX_ENTER_DBM;
+
+  bool closeNow = false;
+  for (int id = 0; id < nowDeviceCount(); id++) {
+    if (id == myID) continue;
+    if (!nowIsFresh(id, PROX_FRESH_MS)) continue; // don't count stale readings
+    if (nowGetRSSI(id) >= threshold) {
+      closeNow = true;
+      break;
+    }
+  }
+
+  if (closeNow) {
+    proxUnitl = now + PROX_HOLD_MS; // restart the 2 second hold
+    setProxStop(true);
+  } else if (proxStop && (long)(now - proxUntil) >= 0) {
+    setProxStop(false);
+  }
+}
+
+// m2m send
+
+void sendM2M() {
+  if (myId < 0 || m2mPeerCount == 0) return;
+  unsigned long now = millis();
+  if (now - lastM2MSend < M2M_SEND_MS) return; 
+  lastM2MSend = now; 
+
+  nowUpdate(myID
+  keyW ? motorPower : 0,
+  keyA ? motorPower : 0,
+  keyS ? motorPower : 0,
+  keyD ? motorPower : 0,
+  saltOn ? 1 : 0,
+  m2mPeers, m2mPeerCount);
 }
 
 // handle that line from the camera EX: "1000050"
@@ -300,7 +382,14 @@ void setup() {
   Serial.println(WiFi.softAPIP());
 
   //M2M setup
-  //M2M_Communication.nowSetup();
+  myID = nowSetup();
+  if (myID > 0) {
+    Serial.print("M2M ready, my ID = ");
+    Serial.println(myID);
+    for (int i = 0; i < nowDeviceCount(); i++) {
+      if (i != myID) m2mPeers[m2mPeerCount++] = i;
+    }
+  }
 }
   
 void loop(){
@@ -312,10 +401,11 @@ void loop(){
     applyState(false, false, false, false, motorPower, false);
   }
   //in the order of W, A, S, D, Augar, Spreader
-  //M2M_Communication.nowUpdate(M2M_Communication.myID,keyW ? motorPower : 0,keyA ? motorPower : 0,keyS ? motorPower : 0,keyD ? motorPower : 0, saltOn , saltOn);
-  /*
-  if (millis()-lastOnlineCheck>= 5000){
-    M2M_Communication.checkOnlineStatus();
+  sendM2M(); 
+  updateProximity(); 
+
+  if (myID >= 0 && millis() - lastONlineCheck >= ONLINE_CHECK_MS) {
+    lastOnlineCheck = millis(); 
+    checkOnlineStatus();
   }
-  */
 }
