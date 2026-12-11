@@ -21,7 +21,7 @@ const unsigned long CAM_TIMEOUT_MS = 500;
 
 // m2m proximity settings
 const int PROX_ENTER_DBM = -35; // very high rssi signal
-const int PRX_ENTER_DBM = -42; // no longer near by
+const int PROX_EXIT_DBM = -42; // no longer near by
 const unsigned long PROX_HOLD_MS = 2000;  // tank stop time
 const unsigned long PROX_FRESH_MS = 1000; // ignore RSSI signals older than 1s
 const bool PROX_STOP_SALT = true; // stopping salt as well
@@ -133,8 +133,17 @@ void setEsc(int us) {
 }
 
 // turns both salt motors on or off together at their constant speeds
+bool previousSaltActive = false
+
 void updateSalt() {
-  if (saltOn) {
+
+  bool active = saltActive(); 
+
+  if (active == previousSaltActive) return;
+
+  previousSaltActive = active; 
+
+  if (active) {
     // auger 
     setMotor(3, 50);
     sprayPhaseOn = true; 
@@ -152,7 +161,7 @@ void updateSalt() {
 void updateSpray(){
   // spritzing dispersal 
 
-  if (!saltOn) return; 
+  if (!saltActive()) return; 
   unsigned long now = millis(); 
   if (now - sprayPhaseStart >= SPRAY_INTERVAL){
     sprayPhaseOn = !sprayPhaseOn;
@@ -256,7 +265,7 @@ void updateProximity() {
   }
 
   if (closeNow) {
-    proxUnitl = now + PROX_HOLD_MS; // restart the 2 second hold
+    proxUntil = now + PROX_HOLD_MS; // restart the 2 second hold
     setProxStop(true);
   } else if (proxStop && (long)(now - proxUntil) >= 0) {
     setProxStop(false);
@@ -266,12 +275,12 @@ void updateProximity() {
 // m2m send
 
 void sendM2M() {
-  if (myId < 0 || m2mPeerCount == 0) return;
+  if (myID < 0 || m2mPeerCount == 0) return;
   unsigned long now = millis();
   if (now - lastM2MSend < M2M_SEND_MS) return; 
   lastM2MSend = now; 
 
-  nowUpdate(myID
+  nowUpdate(myID,
   keyW ? motorPower : 0,
   keyA ? motorPower : 0,
   keyS ? motorPower : 0,
@@ -376,18 +385,20 @@ void setup() {
 
   // host wifi so cam can join it 
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(ssid, password);
+  WiFi.softAP(ssid, password, 6);
   Serial.println("");
   Serial.print("WiFi network up. AP IP address: ");
   Serial.println(WiFi.softAPIP());
 
   //M2M setup
   myID = nowSetup();
-  if (myID > 0) {
+  if (myID >= 0) {
     Serial.print("M2M ready, my ID = ");
     Serial.println(myID);
     for (int i = 0; i < nowDeviceCount(); i++) {
-      if (i != myID) m2mPeers[m2mPeerCount++] = i;
+      if (i != myID) {
+        m2mPeers[m2mPeerCount++] = i;
+      }
     }
   }
 }
@@ -404,7 +415,7 @@ void loop(){
   sendM2M(); 
   updateProximity(); 
 
-  if (myID >= 0 && millis() - lastONlineCheck >= ONLINE_CHECK_MS) {
+  if (myID >= 0 && millis() - lastOnlineCheck >= ONLINE_CHECK_MS) {
     lastOnlineCheck = millis(); 
     checkOnlineStatus();
   }

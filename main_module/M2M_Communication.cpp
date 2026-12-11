@@ -57,18 +57,21 @@ static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
 }
 
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
-static void OnDataRecv(const esp_now_recv_info_t *info, const uint8_t *incomingData, int len)
+    if (info == nullptr) return;
+
+    int actualID = MACtoID(info->src_addr, devices, numDevices);
 #else
-static void OnDataRecv(const uint8_t *mac, const uint8_t *incomingData, int len)
+    if (mac == nullptr) return;
+
+    int actualID = MACtoID(mac, devices, numDevices);
 #endif
 {
-    // Reject anything that isn't exactly our struct
-    if (len != sizeof(struct_message)) return;
+    if (actualID < 0) return;
 
     struct_message msg;
     memcpy(&msg, incomingData, sizeof(msg));
 
-    if (msg.sender_ID >= numDevices) return;
+    if (msg.sender_ID != actualID) return;
 
     //RSSI, signal strength, detection. but only includes it if the version will support it
     #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3,0,0)
@@ -215,6 +218,19 @@ void checkOnlineStatus(){
       }
     }
 }
+
+bool nowIsFresh(int deviceID, unsigned long maxAgeMs) {
+  if (deviceID < 0 || deviceID >= numDevices) {
+    return false;
+  }
+
+  if (!deviceOnline[deviceID]) {
+    return false;
+  }
+
+  return millis() - lastUpdate[deviceID] <= maxAgeMs;
+}
+
 //(Optional) have a function that runs evey once in a whilethat finds all the nearby devices and only sends out pings to them rather than the whole fleet
 
 int nowDeviceCount() { return numDevices; }

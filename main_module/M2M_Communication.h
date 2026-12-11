@@ -9,6 +9,8 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 
+#define M2M_MAX_DEVICES 20
+
 // Message structure
 typedef struct struct_message {
     uint8_t sender_ID;
@@ -19,9 +21,6 @@ typedef struct struct_message {
     int motor_5;
     uint32_t timestamp;
 } struct_message;
-
-
-#define M2M_MAX_DEVICES 20
 
 // Global state arrays
 extern struct_message deviceState[M2M_MAX_DEVICES];
@@ -48,11 +47,15 @@ void checkOnlineStatus();
 //the number of devices in the registry
 int nowDeviceCount();
 
-//returns the id of the first device that is not my own id
+//returns the id of#endif
+ the first device that is not my own id
 int nowGetOtherID(int myID);
 
 //Returns the Signal strength (dBm) of the last message recivecd from the speecificed id
 int nowGetRSSI(int deviceID);
+
+// checks if the recent rssi signal received was fresh or not
+bool nowIsFresh(int deviceID, unsigned long maxAgeMs);
 
 // Helper functions
 bool readMacAddress(uint8_t mac[6]);
@@ -62,3 +65,4 @@ int MACtoID(
     const uint8_t devices[][6],
     int numDevices
 );
+#endif
