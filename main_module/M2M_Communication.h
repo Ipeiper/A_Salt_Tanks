@@ -48,7 +48,7 @@ void checkOnlineStatus();
 int nowDeviceCount();
 
 //returns the id of#endif
- the first device that is not my own id
+//the first device that is not my own id
 int nowGetOtherID(int myID);
 
 //Returns the Signal strength (dBm) of the last message recivecd from the speecificed id

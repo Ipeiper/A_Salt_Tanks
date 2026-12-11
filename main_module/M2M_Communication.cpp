@@ -57,33 +57,37 @@ static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
 }
 
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
-    if (info == nullptr) return;
-
-    int actualID = MACtoID(info->src_addr, devices, numDevices);
+static void OnDataRecv(const esp_now_recv_info_t *info, const uint8_t *incomingData, int len)
 #else
-    if (mac == nullptr) return;
-
-    int actualID = MACtoID(mac, devices, numDevices);
+static void OnDataRecv(const uint8_t *mac, const uint8_t *incomingData, int len)
 #endif
 {
-    if (actualID < 0) return;
+  if (len != sizeof(struct_message)) return;   // reject wrong-size packets
 
-    struct_message msg;
-    memcpy(&msg, incomingData, sizeof(msg));
+#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
+  if (info == nullptr) return;
+  int actualID = MACtoID(info->src_addr, devices, numDevices);
+#else
+  if (mac == nullptr) return;
+  int actualID = MACtoID(mac, devices, numDevices);
+#endif
 
-    if (msg.sender_ID != actualID) return;
+  if (actualID < 0) return;                    // unregistered sender
 
-    //RSSI, signal strength, detection. but only includes it if the version will support it
-    #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3,0,0)
-    if (info && info->rx_ctrl)
-    {
-        deviceRSSI[msg.sender_ID] = info->rx_ctrl->rssi;
-    }
-  #endif
+  struct_message msg;
+  memcpy(&msg, incomingData, sizeof(msg));
 
-    deviceState[msg.sender_ID]  = msg;
-    deviceOnline[msg.sender_ID] = true;
-    lastUpdate[msg.sender_ID]   = millis();
+  if (msg.sender_ID != actualID) return;       // spoofed / mismatched ID
+
+#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
+  if (info->rx_ctrl) {
+    deviceRSSI[actualID] = info->rx_ctrl->rssi;
+  }
+#endif
+
+  deviceState[actualID]  = msg;
+  deviceOnline[actualID] = true;
+  lastUpdate[actualID]   = millis();
 }
 
 
