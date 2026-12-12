@@ -133,7 +133,7 @@ void setEsc(int us) {
 }
 
 // turns both salt motors on or off together at their constant speeds
-bool previousSaltActive = false
+bool previousSaltActive = false;
 
 void updateSalt() {
 

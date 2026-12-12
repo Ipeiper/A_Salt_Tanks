@@ -111,7 +111,7 @@ int nowSetup(){
     return -1;
   }
   //sets self to online
-  selfID= myID;
+  selfID = myID;
   deviceOnline[myID] = true;
   lastUpdate[myID] = millis();
 
@@ -123,7 +123,6 @@ int nowSetup(){
   //esp_now_get_version(&myVersion);
   //esp_now_peer_info_t peerInfo={};
   esp_now_register_send_cb(OnDataSent);
-  esp_now_register_recv_cb(OnDataRecv);
 
   esp_now_peer_info_t peerInfo = {};
   peerInfo.channel = 0;              // 0 = current channel
@@ -138,8 +137,8 @@ int nowSetup(){
       if (esp_now_add_peer(&peerInfo) != ESP_OK){
       Serial.print("Failed to add peer: ");
       Serial.println(p);
-  }
     }
+  }
     
   }
   //Fills the Signal strength file with -127 so that it appears to be incredibly far away
@@ -214,7 +213,7 @@ void checkOnlineStatus(){
 bool nowIsFresh(int deviceID, unsigned long maxAgeMs) {
   if (deviceID < 0 || deviceID >= numDevices) {
     return false;
-  }
+  
 
   if (!deviceOnline[deviceID]) {
     return false;
@@ -340,7 +339,6 @@ static void OnDataRecv(const uint8_t *mac, const uint8_t *incomingData, int len)
   lastUpdate[actualID]   = millis();
 }
 
-
 //runs the setup code for esp now and establishes variables like setup uaually does
 //should hold that a list that will be hardcoded for the MAC address and the device names of each. Maybe make it pull from a file called something like DeviceMacRegistry that is a CSV with the macs and device ids
 //needs to find the devices MAC address, establish which device that means it is, and start communicating to the others
@@ -382,11 +380,10 @@ int nowSetup(){
 
   //esp_now_get_version(&myVersion);
   //esp_now_peer_info_t peerInfo={};
-  esp_now_register_send_cb(OnDataSent);
   esp_now_register_recv_cb(OnDataRecv);
 
   esp_now_peer_info_t peerInfo = {};
-  peerInfo.channel = 0;              // 0 = current channel
+  peerInfo.channel = 6;              // 0 = current channel
   peerInfo.ifidx   = WIFI_IF_STA;    // always use the station interface
   peerInfo.encrypt = false;
   
