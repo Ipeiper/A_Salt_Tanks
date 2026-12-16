@@ -21,12 +21,15 @@ const unsigned long CAM_TIMEOUT_MS = 500;
 
 // m2m proximity settings
 const int PROX_ENTER_DBM = -35; // very high rssi signal
-const int PROX_EXIT_DBM = -42; // no longer near by
-const unsigned long PROX_HOLD_MS = 2000;  // tank stop time
 const unsigned long PROX_FRESH_MS = 1000; // ignore RSSI signals older than 1s
 const bool PROX_STOP_SALT = true; // stopping salt as well
 const unsigned long M2M_SEND_MS = 200; // how often RSSI is broadcasted
 const unsigned long ONLINE_CHECK_MS = 5000; 
+
+// proximity reaction: stop, back away, resume
+const unsigned long REACT_STOP_MS = 200;
+const unsigned long REACT_REVERSE_MS = 1000; 
+const int REACT_POWER = 20; // reaction will always be constant speed 
 
 // DC Motor 1 - Left
 const int M1_R_EN = 32; 
@@ -88,7 +91,21 @@ unsigned long lastM2MSend = 0;
 
 // proximity override
 bool proxStop = false; 
-unsigned long proxUntil = 0; 
+
+enum ReactPhase { REACT_IDLE, REACT_STOP, REACT_REVERSE };
+ReactPhase reactPhase = REACT_IDLE; 
+unsigned long reactStart = 0;
+
+// last two movements that actually moved the tank
+struct Move { int8_t l; int8_t r; };
+Move moveHist[2];
+int moveHistCount = 0; 
+
+// reverse plan built when a reaction starts
+Move revPlan[2];
+int revCount = 0; 
+int revStep = -1; 
+unsigned long revStepMs = 0; 
 
 bool saltActive() {
   return saltOn && !(proxStop && PROX_STOP_SALT);
@@ -173,13 +190,21 @@ void updateSpray(){
 //Function that updates the drive motors with their new values, to be run whenever things change
 void updateDriveMotors() {
 
-  // proximity override
-  if (proxStop) {
+  // proximity overrides driver control
+  if (reactPhase == REACT_STOP) {
     setMotor(1, 0);
     setMotor(2, 0);
     return; 
   }
 
+  if (reactPhase == REACT_REVERSE) {
+    int rs = map(REACT_POWER, 0, 100, 0, 255);
+
+    // negate original movements to go backwards
+    setMotor(1, -revPlan[revStep].l * rs);
+    setMotor(2, -revPlan[revStep].r * rs);
+    return; 
+  }
   int speed = map(motorPower, 0, 100, 0, 255);
 
   int leftSpeed = 0; 
@@ -217,6 +242,23 @@ void updateDriveMotors() {
 
 }
 
+// remember a movement, skipping ones with no net travel (a + d, w + s)
+void recordMove(bool w, bool a, bool s, bool d) {
+  int l = constrain((w ? 1 : 0) - (s ? 1 : 0) - (a ? 1 : 0) + (d ? 1 : 0), -1, 1);
+  int r = constrain((w ? 1 : 0) - (s ? 1 : 0) + (a ? 1 : 0) - (d ? 1 : 0), -1, 1);
+  if (l == 0 && r == 0) return;
+
+  // ignore if identicla to newest entry 
+  if (moveHistCount > 0 && moveHist[moveHistCount - 1].l == l && moveHist[moveHistCount -1].r == r) return;
+
+  if (moveHistCount < 2) {
+    moveHist[moveHistCount++] = {(int8_t)l, (int8_t)r};
+  } else {
+    moveHist[0] = moveHist[1];
+    moveHist[1] = {(int8_t)l, (int8_t)r };
+  }
+}
+
 // sets new state and only touches motors if there's been a change 
 void applyState(bool w, bool a, bool s, bool d, int power, bool salt) {
   // salt separate from drive motors 
@@ -234,6 +276,8 @@ void applyState(bool w, bool a, bool s, bool d, int power, bool salt) {
   keyD = d; 
   motorPower = power; 
 
+  if (reactPhase == REACT_IDLE) recordMove(w, a, s, d);
+
   Serial.printf("W%d A%d S%d D%d power %d\n", keyW, keyA, keyS, keyD, motorPower);
   updateDriveMotors(); 
 }
@@ -246,30 +290,69 @@ void setProxStop(bool stop) {
   updateSalt(); // stop salt too 
 }
 
+void endReaction() {
+  reactPhase = REACT_IDLE;
+  setProxStop(false); // resumes drive from current key state + salt
+}
+
+void startReaction(unsigned long now) {
+  // newest movement is undone first 
+  revCount = moveHistCount; 
+  for (int i = 0; i < revCount; i++) {
+    revPlan[i] = moveHist[moveHistCount - 1 - i];
+  }
+
+  revStep = -1; 
+  revStepMs = revCount > 0 ? REACT_REVERSE_MS / revCount : 0;
+
+  reactPhase = REACT_STOP; 
+  reactStart = now; 
+  setProxStop(true);
+}
+
 // call proximity check every loop 
 void updateProximity() {
   if (myID < 0) return; //invalid id
-
   unsigned long now = millis(); 
 
-  int threshold = proxStop ? PROX_EXIT_DBM : PROX_ENTER_DBM;
+  int threshold = PROX_ENTER_DBM;
 
-  bool closeNow = false;
-  for (int id = 0; id < nowDeviceCount(); id++) {
-    if (id == myID) continue;
-    if (!nowIsFresh(id, PROX_FRESH_MS)) continue; // don't count stale readings
-    if (nowGetRSSI(id) >= threshold) {
-      closeNow = true;
-      break;
+  if (reactPhase == REACT_IDLE){
+    bool closeNow = false;
+    for (int id = 0; id < nowDeviceCount(); id++) {
+      if (id == myID) continue;
+      if (!nowIsFresh(id, PROX_FRESH_MS)) continue; // don't count stale readings
+      if (nowGetRSSI(id) >= threshold) {
+        closeNow = true;
+        break;
+      }
     }
+
+    if (closeNow) startReaction(now);
+    return;
   }
 
-  if (closeNow) {
-    proxUntil = now + PROX_HOLD_MS; // restart the 2 second hold
-    setProxStop(true);
-  } else if (proxStop && (long)(now - proxUntil) >= 0) {
-    setProxStop(false);
+  if (reactPhase == REACT_STOP) {
+    if (now - reactStart >= REACT_STOP_MS) {
+      if (revCount == 0) { endReaction(); return; }
+
+      reactPhase = REACT_REVERSE;
+      reactStart = now; 
+      revStep = 0; 
+      updateDriveMotors(); 
+    }
+
+    return; 
   }
+
+  // react reverse
+  int step = (now - reactStart) / revStepMs; 
+  if (step >= revCount){
+    endReaction(); 
+  } else if (step != revStep) {
+    revStep = step; 
+    updateDriveMotors(); 
+  }  
 }
 
 // m2m send
@@ -414,6 +497,18 @@ void loop(){
   //in the order of W, A, S, D, Augar, Spreader
   sendM2M(); 
   updateProximity(); 
+
+  // ---- DEBUG: paste here ----
+  static unsigned long lastRssiPrint = 0;
+  if (millis() - lastRssiPrint > 500) {
+    lastRssiPrint = millis();
+    for (int id = 0; id < nowDeviceCount(); id++) {
+      if (id != myID) {
+        Serial.printf("peer %d RSSI %d fresh=%d proxStop=%d\n",
+                      id, nowGetRSSI(id), nowIsFresh(id, PROX_FRESH_MS), proxStop);
+      }
+    }
+  }
 
   if (myID >= 0 && millis() - lastOnlineCheck >= ONLINE_CHECK_MS) {
     lastOnlineCheck = millis(); 
