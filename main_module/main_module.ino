@@ -28,7 +28,7 @@ const unsigned long ONLINE_CHECK_MS = 5000;
 
 // proximity reaction: stop, back away, resume
 const unsigned long REACT_STOP_MS = 200;
-const unsigned long REACT_REVERSE_MS = 1000; 
+const unsigned long REACT_REVERSE_MS = 500; 
 const int REACT_POWER = 20; // reaction will always be constant speed 
 
 // DC Motor 1 - Left
