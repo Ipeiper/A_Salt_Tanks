@@ -206,7 +206,6 @@ void setup() {
   //drop down frame size for higher initial frame rate
   sensor_t * s = esp_camera_sensor_get();
   s->set_vflip(s, 1);
-  s->set_hmirror(s,1);
   s->set_framesize(s, FRAMESIZE_QVGA);
   
   WiFi.mode(WIFI_STA);
