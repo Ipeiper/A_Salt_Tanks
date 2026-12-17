@@ -470,7 +470,7 @@ void setup() {
   // host wifi so cam can join it 
   randomSeed(micros());
   long randNumber = random(1000);
-  snprintf(WifiName, sizeof(WifiName), "%s-%03ld", ssid, randNumber);
+  snprintf(WifiName, sizeof(WifiName), "%s%03ld", ssid, randNumber);
   WiFi.mode(WIFI_AP);
   WiFi.softAP(WifiName, password, 6);
   Serial.println("");
