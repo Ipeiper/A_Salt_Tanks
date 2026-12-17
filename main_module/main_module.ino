@@ -8,8 +8,8 @@
 
 // Wifi network hosted by this board
 const int TANK_NUMBER = 1;
-String ssidSTr = "A_SALT_TANK_"  + string(TANK_NUMBER);
-cont char* = ssidStr.c_str(); 
+String ssidStr = "A_SALT_TANK_"  + String(TANK_NUMBER);
+const char* ssid = ssidStr.c_str(); 
 const char* password = "123456789";
 
 // Serial link to the cam
