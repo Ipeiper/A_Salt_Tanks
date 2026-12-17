@@ -7,7 +7,7 @@
 #include "M2M_Communication.h"
 
 // Wifi network hosted by this board
-const int TANK_NUMBER = 1;
+const int TANK_NUMBER = 2;
 String ssidStr = "A_SALT_TANK_"  + String(TANK_NUMBER);
 const char* ssid = ssidStr.c_str(); 
 const char* password = "123456789";

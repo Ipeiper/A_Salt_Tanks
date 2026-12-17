@@ -15,7 +15,9 @@
 //#define CAMERA_MODEL_M5STACK_PSRAM
 #define CAMERA_MODEL_AI_THINKER
 
-const char* ssid = "A_SALT_TANK_1";
+const int TANK_NUMBER = 2;
+String ssidStr = "A_SALT_TANK_"  + String(TANK_NUMBER);
+const char* ssid = ssidStr.c_str(); 
 const char* password = "123456789";
 
 // Wiring: CAM GPIO14 (TX) -> main board RX, CAM GPIO13 (RX) <- main board TX, and GND <-> GND.
