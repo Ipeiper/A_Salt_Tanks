@@ -7,7 +7,9 @@
 #include "M2M_Communication.h"
 
 // Wifi network hosted by this board
-const char* ssid = "A_SALT_TANK_1";
+const int TANK_NUMBER = 1;
+String ssidSTr = "A_SALT_TANK_"  + string(TANK_NUMBER);
+cont char* = ssidStr.c_str(); 
 const char* password = "123456789";
 
 // Serial link to the cam
