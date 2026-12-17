@@ -7,9 +7,8 @@
 #include "M2M_Communication.h"
 
 // Wifi network hosted by this board
-const char* ssid = "A_SALT_TANK_";
+const char* ssid = "A_SALT_TANK_1";
 const char* password = "123456789";
-char WifiName[32];
 
 // Serial link to the cam
 // Wiring: cam GPIO14 (TX) -> UART_RX_PIN here, cam GPIO13 (RX) <- UART_TX_PIN here, and GND <-> GND
@@ -468,14 +467,9 @@ void setup() {
   delay(ESC_ARM_MS);
 
   // host wifi so cam can join it 
-  randomSeed(micros());
-  long randNumber = random(1000);
-  snprintf(WifiName, sizeof(WifiName), "%s-%03ld", ssid, randNumber);
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(WifiName, password, 6);
+  WiFi.softAP(ssid, password, 6);
   Serial.println("");
-  Serial.print("Wifi Name is");
-  Serial.println(WifiName);
   Serial.print("WiFi network up. AP IP address: ");
   Serial.println(WiFi.softAPIP());
 

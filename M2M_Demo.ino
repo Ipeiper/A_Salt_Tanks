@@ -42,7 +42,7 @@ void setup (){
         WiFi.softAP(WifiName, password, 1);
         Serial.println("");
         Serial.print("Wifi Name is");
-        Serial.println(WifiName);
+        Serial.print(WifiName);
         Serial.print("WiFi network up. AP IP address: ");
         Serial.println(WiFi.softAPIP());
     }
