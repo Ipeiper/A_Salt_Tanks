@@ -7,7 +7,7 @@
 #include "M2M_Communication.h"
 
 // Wifi network hosted by this board
-const int TANK_NUMBER = 2;
+const int TANK_NUMBER = 1;
 String ssidStr = "A_SALT_TANK_"  + String(TANK_NUMBER);
 const char* ssid = ssidStr.c_str(); 
 const char* password = "123456789";
@@ -22,7 +22,7 @@ const long UART_BAUD = 9600;   // must match the cam
 const unsigned long CAM_TIMEOUT_MS = 500; 
 
 // m2m proximity settings
-const int PROX_ENTER_DBM = -35; // very high rssi signal
+const int PROX_ENTER_DBM = -50; // very high rssi signal
 const unsigned long PROX_FRESH_MS = 1000; // ignore RSSI signals older than 1s
 const bool PROX_STOP_SALT = true; // stopping salt as well
 const unsigned long M2M_SEND_MS = 200; // how often RSSI is broadcasted
@@ -97,6 +97,8 @@ bool proxStop = false;
 enum ReactPhase { REACT_IDLE, REACT_STOP, REACT_REVERSE };
 ReactPhase reactPhase = REACT_IDLE; 
 unsigned long reactStart = 0;
+unsigned long reactEnd = 0; 
+bool hasReacted = false;
 
 // last two movements that actually moved the tank
 struct Move { int8_t l; int8_t r; };
@@ -108,6 +110,7 @@ Move revPlan[2];
 int revCount = 0; 
 int revStep = -1; 
 unsigned long revStepMs = 0; 
+const unsigned long REACT_COOLDOWN_MS = 1000;
 
 bool saltActive() {
   return saltOn && !(proxStop && PROX_STOP_SALT);
@@ -253,12 +256,8 @@ void recordMove(bool w, bool a, bool s, bool d) {
   // ignore if identicla to newest entry 
   if (moveHistCount > 0 && moveHist[moveHistCount - 1].l == l && moveHist[moveHistCount -1].r == r) return;
 
-  if (moveHistCount < 2) {
-    moveHist[moveHistCount++] = {(int8_t)l, (int8_t)r};
-  } else {
-    moveHist[0] = moveHist[1];
-    moveHist[1] = {(int8_t)l, (int8_t)r };
-  }
+  moveHist[0] = {(int8_t)l, (int8_t)r};
+  moveHistCount = 1;
 }
 
 // sets new state and only touches motors if there's been a change 
@@ -294,6 +293,8 @@ void setProxStop(bool stop) {
 
 void endReaction() {
   reactPhase = REACT_IDLE;
+  reactEnd = millis(); 
+  hasReacted = true; 
   setProxStop(false); // resumes drive from current key state + salt
 }
 
@@ -320,6 +321,8 @@ void updateProximity() {
   int threshold = PROX_ENTER_DBM;
 
   if (reactPhase == REACT_IDLE){
+    if (hasReacted && (now - reactEnd) < REACT_COOLDOWN_MS) return;
+
     bool closeNow = false;
     for (int id = 0; id < nowDeviceCount(); id++) {
       if (id == myID) continue;
@@ -500,20 +503,10 @@ void loop(){
   sendM2M(); 
   updateProximity(); 
 
-  // ---- DEBUG: paste here ----
-  static unsigned long lastRssiPrint = 0;
-  if (millis() - lastRssiPrint > 500) {
-    lastRssiPrint = millis();
-    for (int id = 0; id < nowDeviceCount(); id++) {
-      if (id != myID) {
-        Serial.printf("peer %d RSSI %d fresh=%d proxStop=%d\n",
-                      id, nowGetRSSI(id), nowIsFresh(id, PROX_FRESH_MS), proxStop);
-      }
-    }
-  }
-
-  if (myID >= 0 && millis() - lastOnlineCheck >= ONLINE_CHECK_MS) {
-    lastOnlineCheck = millis(); 
-    checkOnlineStatus();
+  static unsigned long lastPrint = 0;
+  if (millis() - lastPrint > 500) {
+    lastPrint = millis();
+    int other = nowGetOtherID(myID);          // use your own ID variable
+    Serial.println(nowGetRSSI(other));
   }
 }
