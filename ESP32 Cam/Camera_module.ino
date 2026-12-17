@@ -1,9 +1,10 @@
 //This is the file that will be uploaded to the cam board
 
-#include "esp_camera.h"
 #include <WiFi.h>
 #include <math.h>
 #include <WebSocketsServer.h>
+#include "esp_camera.h"
+
 
 //
 // WARNING!!! Make sure that you have either selected ESP32 Wrover Module,
@@ -17,6 +18,8 @@
 
 const char* ssid = "A_SALT_TANK_1";
 const char* password = "123456789";
+char WifiName[32];
+long randNumber;
 
 // Wiring: CAM GPIO14 (TX) -> main board RX, CAM GPIO13 (RX) <- main board TX, and GND <-> GND.
 const int UART_RX_PIN = 13;
@@ -207,10 +210,13 @@ void setup() {
   sensor_t * s = esp_camera_sensor_get();
   s->set_framesize(s, FRAMESIZE_QVGA);
   
+  snprintf(WifiName, sizeof(WifiName), "%s%03ld", ssid, randNumber);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(WifiName, password, 1);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(ssid, password);
+  WiFi.begin(WifiName, password);
 
   unsigned long startMs = millis(); 
   while (WiFi.status() != WL_CONNECTED) {
