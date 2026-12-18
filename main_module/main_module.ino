@@ -22,7 +22,9 @@ const long UART_BAUD = 9600;   // must match the cam
 const unsigned long CAM_TIMEOUT_MS = 500; 
 
 // m2m proximity settings
-const int PROX_ENTER_DBM = -50; // very high rssi signal
+const bool PROX_ENABLED = true;  // set false to test the tanks with the proximity reaction fully off
+const int PROX_ENTER_DBM = -40; // very high rssi signal: react at or above this
+const int PROX_EXIT_DBM = -50;   // after a reaction, tank re-arms only once every peer drops below this
 const unsigned long PROX_FRESH_MS = 1000; // ignore RSSI signals older than 1s
 const bool PROX_STOP_SALT = true; // stopping salt as well
 const unsigned long M2M_SEND_MS = 200; // how often RSSI is broadcasted
@@ -99,6 +101,7 @@ ReactPhase reactPhase = REACT_IDLE;
 unsigned long reactStart = 0;
 unsigned long reactEnd = 0; 
 bool hasReacted = false;
+bool proxArmed = true; // false after a reaction until the other tank has actually moved away
 
 // last two movements that actually moved the tank
 struct Move { int8_t l; int8_t r; };
@@ -308,32 +311,36 @@ void startReaction(unsigned long now) {
   revStep = -1; 
   revStepMs = revCount > 0 ? REACT_REVERSE_MS / revCount : 0;
 
-  reactPhase = REACT_STOP; 
-  reactStart = now; 
+  reactPhase = REACT_STOP;
+  reactStart = now;
+  proxArmed = false;
   setProxStop(true);
 }
 
 // call proximity check every loop 
 void updateProximity() {
+  if (!PROX_ENABLED) return;
   if (myID < 0) return; //invalid id
-  unsigned long now = millis(); 
-
-  int threshold = PROX_ENTER_DBM;
+  unsigned long now = millis();
 
   if (reactPhase == REACT_IDLE){
     if (hasReacted && (now - reactEnd) < REACT_COOLDOWN_MS) return;
 
-    bool closeNow = false;
+    bool closeNow = false;  // some peer is at/above the enter threshold
+    bool clearNow = true;   // every fresh peer is below the exit threshold
     for (int id = 0; id < nowDeviceCount(); id++) {
       if (id == myID) continue;
       if (!nowIsFresh(id, PROX_FRESH_MS)) continue; // don't count stale readings
-      if (nowGetRSSI(id) >= threshold) {
-        closeNow = true;
-        break;
-      }
+      int rssi = nowGetRSSI(id);
+      if (rssi >= PROX_ENTER_DBM) closeNow = true;
+      if (rssi >= PROX_EXIT_DBM) clearNow = false;
     }
 
-    if (closeNow) startReaction(now);
+    // re-arm only after the other tank has really moved away. Without this, two tanks
+    // sitting near each other re-trigger every cooldown and never get to drive
+    if (clearNow) proxArmed = true;
+
+    if (closeNow && proxArmed) startReaction(now);
     return;
   }
 
@@ -506,7 +513,15 @@ void loop(){
   static unsigned long lastPrint = 0;
   if (millis() - lastPrint > 500) {
     lastPrint = millis();
-    int other = nowGetOtherID(myID);          // use your own ID variable
-    Serial.println(nowGetRSSI(other));
+    // RSSI of every peer we've actually heard from recently (not just "the first other ID")
+    Serial.printf("[prox] me=%d armed=%d phase=%d |", myID, proxArmed, (int)reactPhase);
+    bool anyPeer = false;
+    for (int id = 0; id < nowDeviceCount(); id++) {
+      if (id == myID || !nowIsFresh(id, PROX_FRESH_MS)) continue;
+      Serial.printf(" id%d=%d dBm", id, nowGetRSSI(id));
+      anyPeer = true;
+    }
+    if (!anyPeer) Serial.print(" no peers heard");
+    Serial.println();
   }
 }
